@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>İş Kıyafeti Beden Formu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Üst Çubuk -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2.5 cursor-pointer" onclick="goHome()">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-sm">İK</div>
+        <span id="headerTitle" class="font-semibold text-base sm:text-lg truncate">İş Kıyafeti Beden Formu</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnAdminToggle" onclick="openAdminGate()" class="text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg transition">
+          Yönetici Paneli
+        </button>
+        <button id="btnAdminLogout" onclick="adminLogout()" class="hidden text-xs sm:text-sm bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg transition">
+          Çıkış
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Kurulum Uyarısı (Anahtar girilmemişse) -->
+  <div id="configWarning" class="hidden max-w-3xl mx-auto mt-6 px-4 w-full">
+    <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-4 text-sm">
+      <strong>Kurulum Eksik:</strong> <code>index.html</code> dosyasındaki <code>SUPABASE_URL</code> ve <code>SUPABASE_ANON_KEY</code> alanlarına kendi Supabase proje bilgilerinizi girin.
+    </div>
+  </div>
+
+  <!-- Bildirim Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 left-5 sm:left-auto sm:w-96 z-50 hidden"></div>
+
+  <!-- Ana İçerik -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 py-6">
+
+    <!-- ========================================================= -->
+    <!-- 1. ÇALIŞAN DOĞRULAMA EKRANI                               -->
+    <!-- ========================================================= -->
+    <section id="viewEmployeeLogin" class="max-w-md mx-auto fade-in">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+        <div class="text-center mb-6">
+          <div class="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+          </div>
+          <h1 class="text-xl font-bold text-slate-900">Personel Girişi</h1>
+          <p class="text-sm text-slate-500 mt-1">Beden seçimine geçmek için bilgilerinizi doğrulayın.</p>
+        </div>
+
+        <form id="employeeLoginForm" onsubmit="handleEmployeeLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Ad Soyad</label>
+            <input id="inpEmpName" type="text" required autocomplete="name" placeholder="Örn: Ahmet Yılmaz"
+              class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-base" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Sicil Numarası</label>
+            <input id="inpEmpSicil" type="text" required placeholder="Örn: 10452"
+              class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-base" />
+          </div>
+          <div id="empLoginError" class="hidden bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl p-3"></div>
+          <button id="btnEmpLogin" type="submit"
+            class="w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold py-3.5 rounded-xl shadow-sm transition">
+            Devam Et
+          </button>
+        </form>
+
+        <p class="text-xs text-slate-400 text-center mt-5">
+          Her personel yalnızca kendi sicil numarasıyla tek seferlik giriş yapabilir.
+        </p>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- 2. ÇALIŞAN ADIM ADIM BEDEN SİHİRBAZI                      -->
+    <!-- ========================================================= -->
+    <section id="viewWizard" class="hidden max-w-lg mx-auto fade-in">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <!-- Personel Bilgisi & İlerleme -->
+        <div class="bg-slate-50 border-b border-slate-200 px-5 py-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div id="wizEmpName" class="font-bold text-slate-900"></div>
+              <div id="wizEmpMeta" class="text-xs text-slate-500"></div>
+            </div>
+            <span id="wizStepCounter" class="text-xs font-semibold bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full"></span>
+          </div>
+          <div class="w-full bg-slate-200 h-2 rounded-full mt-3 overflow-hidden">
+            <div id="wizProgressBar" class="bg-blue-600 h-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Soru Alanı -->
+        <div id="wizBody" class="p-6"></div>
+
+        <!-- Alt Butonlar -->
+        <div class="px-6 pb-6 flex items-center justify-between gap-3">
+          <button id="btnWizBack" onclick="wizardPrev()" class="px-5 py-3 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 transition">
+            Geri
+          </button>
+          <button id="btnWizNext" onclick="wizardNext()" class="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl shadow-sm transition">
+            İleri
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- 3. ÇALIŞAN KAYIT TAMAMLANDI / KİLİTLİ EKRAN               -->
+    <!-- ========================================================= -->
+    <section id="viewLocked" class="hidden max-w-lg mx-auto fade-in">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 text-center">
+        <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <h2 class="text-xl font-bold text-slate-900">Beden Kaydınız Tamamlandı</h2>
+        <p id="lockedMeta" class="text-sm text-slate-500 mt-1"></p>
+
+        <div id="lockedSummary" class="mt-6 text-left bg-slate-50 border border-slate-200 rounded-xl divide-y divide-slate-200"></div>
+
+        <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3 mt-5">
+          Kayıt güvenlik gereği kilitlenmiştir. Beden değişikliği gerekiyorsa yetkiliye bilgi veriniz.
+        </p>
+
+        <button onclick="resetToLogin()" class="mt-5 text-sm text-blue-600 hover:underline font-medium">
+          Giriş Ekranına Dön
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- 4. YÖNETİCİ ŞİFRE EKRANI                                  -->
+    <!-- ========================================================= -->
+    <section id="viewAdminLogin" class="hidden max-w-sm mx-auto fade-in">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+        <h2 class="text-lg font-bold text-slate-900 mb-1">Yönetici Girişi</h2>
+        <p class="text-sm text-slate-500 mb-4">Devam etmek için yönetici şifresini girin.</p>
+        <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+          <input id="inpAdminPin" type="password" required placeholder="Yönetici Şifresi"
+            class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none" />
+          <div id="adminLoginError" class="hidden text-sm text-red-600"></div>
+          <div class="flex gap-2">
+            <button type="button" onclick="goHome()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 text-sm">İptal</button>
+            <button id="btnAdminLoginSubmit" type="submit" class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-xl">Giriş Yap</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- 5. YÖNETİCİ PANELİ                                        -->
+    <!-- ========================================================= -->
+    <section id="viewAdminPanel" class="hidden fade-in space-y-5">
+      <!-- Sekmeler -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-1.5 flex flex-wrap gap-1">
+        <button onclick="switchAdminTab('dashboard')" data-tab="dashboard" class="admin-tab flex-1 min-w-[120px] py-2 px-3 rounded-lg text-sm font-medium transition">
+          Takip & Özet
+        </button>
+        <button onclick="switchAdminTab('clothing')" data-tab="clothing" class="admin-tab flex-1 min-w-[120px] py-2 px-3 rounded-lg text-sm font-medium transition">
+          Kıyafet & Bedenler
+        </button>
+        <button onclick="switchAdminTab('import')" data-tab="import" class="admin-tab flex-1 min-w-[120px] py-2 px-3 rounded-lg text-sm font-medium transition">
+          Personel Yükle
+        </button>
+        <button onclick="switchAdminTab('settings')" data-tab="settings" class="admin-tab flex-1 min-w-[120px] py-2 px-3 rounded-lg text-sm font-medium transition">
+          Ayarlar & Paylaş
+        </button>
+      </div>
+
+      <!-- TAB 1: TAKİP VE ÖZET -->
+      <div id="tab-dashboard" class="admin-tab-content space-y-5">
+        <!-- İstatistik Kartları -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs font-medium text-slate-500 uppercase">Toplam Personel</div>
+            <div id="statTotal" class="text-2xl font-bold text-slate-900 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs font-medium text-emerald-600 uppercase">Giriş Yapan</div>
+            <div id="statDone" class="text-2xl font-bold text-emerald-600 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs font-medium text-amber-600 uppercase">Bekleyen</div>
+            <div id="statPending" class="text-2xl font-bold text-amber-600 mt-1">0</div>
+          </div>
+        </div>
+
+        <!-- Beden Sipariş Özeti -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-bold text-slate-900">Beden Toplamları (Sipariş Özeti)</h3>
+            <div class="flex gap-2">
+              <button onclick="loadAdminData()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-2 rounded-lg">Yenile</button>
+              <button onclick="exportExcel()" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5">
+                Excel İndir (.xlsx)
+              </button>
+            </div>
+          </div>
+          <div id="sizeSummaryGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- Personel Listesi -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+          <div class="flex flex-wrap items-center gap-3 mb-4">
+            <input id="filterSearch" type="text" oninput="renderEmployeeTable()" placeholder="İsim veya sicil ara..."
+              class="flex-1 min-w-[180px] px-3.5 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+            <select id="filterDept" onchange="renderEmployeeTable()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+              <option value="">Tüm Bölümler</option>
+            </select>
+            <select id="filterStatus" onchange="renderEmployeeTable()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+              <option value="">Tüm Durumlar</option>
+              <option value="done">Giriş Yapanlar</option>
+              <option value="pending">Bekleyenler</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr id="empTableHead" class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase"></tr>
+              </thead>
+              <tbody id="empTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: KIYAFET & BEDEN YÖNETİMİ -->
+      <div id="tab-clothing" class="admin-tab-content hidden space-y-5">
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+          <h3 id="clothingFormTitle" class="font-bold text-slate-900 mb-4">Yeni Kıyafet / Kategori Ekle</h3>
+          <form id="clothingForm" onsubmit="saveClothingItem(event)" class="space-y-4">
+            <input type="hidden" id="clothId" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Kıyafet Adı *</label>
+                <input id="clothName" type="text" required placeholder="Örn: T-Shirt, Mont, Polar, Yelek"
+                  class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Açıklama / Not (Opsiyonel)</label>
+                <input id="clothDesc" type="text" placeholder="Örn: Kalıplar dardır, 1 beden büyük seçebilirsiniz"
+                  class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label class="text-xs font-medium text-slate-600">Beden Seçenekleri (Virgülle ayırın) *</label>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" onclick="applyPreset('XS, S, M, L, XL, XXL, 3XL')" class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded">Harf (XS-3XL)</button>
+                  <button type="button" onclick="applyPreset('40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60')" class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded">Pantolon (40-60)</button>
+                  <button type="button" onclick="applyPreset('36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47')" class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded">Ayakkabı (36-47)</button>
+                </div>
+              </div>
+              <input id="clothSizes" type="text" required placeholder="Örn: S, M, L, XL, XXL"
+                class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <input id="clothActive" type="checkbox" checked class="w-4 h-4 rounded text-blue-600" />
+                <span>Aktif (Çalışan ekranında sorulsun)</span>
+              </label>
+              <div class="flex gap-2">
+                <button type="button" onclick="resetClothingForm()" class="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-600">Temizle</button>
+                <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Kaydet</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-slate-900">Tanımlı Kıyafetler (Sıralama çalışan ekranı sırasıdır)</h3>
+          </div>
+          <div id="clothingList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: PERSONEL YÜKLE (EXCEL / TOPLU YAPIŞTIR) -->
+      <div id="tab-import" class="admin-tab-content hidden space-y-5">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <h3 class="font-bold text-slate-900">Toplu Personel Yükleme (Excel Kopyala-Yapıştır veya Dosya)</h3>
+          <p class="text-sm text-slate-600">
+            Excel'den 3 sütunu seçip doğrudan aşağıdaki kutuya yapıştırabilir veya <code>.xlsx / .csv</code> dosyası seçebilirsiniz.
+            Mevcut sicil numaraları güncellenir, daha önce girilmiş beden kayıtları <strong>silinmez</strong>.
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Sütun Sıranız</label>
+              <select id="importOrder" onchange="parseImportData()" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                <option value="dept_name_sicil">1. Bölüm | 2. Ad Soyad | 3. Sicil No</option>
+                <option value="sicil_name_dept">1. Sicil No | 2. Ad Soyad | 3. Bölüm</option>
+                <option value="name_sicil_dept">1. Ad Soyad | 2. Sicil No | 3. Bölüm</option>
+                <option value="dept_sicil_name">1. Bölüm | 2. Sicil No | 3. Ad Soyad</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Excel Dosyasından Yükle (.xlsx / .xls / .csv)</label>
+              <input id="importFile" type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelFileUpload(event)"
+                class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white file:font-semibold hover:file:bg-blue-700" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-semibold text-slate-600">Excel'den Kopyala & Buraya Yapıştır</label>
+              <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                <input id="importSkipHeader" type="checkbox" onchange="parseImportData()" class="rounded" />
+                <span>İlk satır başlık ise atla</span>
+              </label>
+            </div>
+            <textarea id="importText" rows="6" oninput="parseImportData()"
+              placeholder="Ambar	Ahmet Yılmaz	10452&#10;Üretim	Mehmet Kaya	10453&#10;Kalite	Ayşe Demir	10454"
+              class="w-full p-3 rounded-xl border border-slate-300 font-mono text-xs outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+          </div>
+
+          <!-- Önizleme -->
+          <div id="importPreviewBox" class="hidden space-y-3">
+            <div class="flex items-center justify-between">
+              <span id="importCountBadge" class="text-sm font-semibold text-emerald-700"></span>
+              <button id="btnBulkSave" onclick="uploadParsedEmployees()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl">
+                Listeyi Veritabanına Kaydet
+              </button>
+            </div>
+            <div class="max-h-52 overflow-y-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 sticky top-0 border-b">
+                  <tr>
+                    <th class="px-3 py-2">Bölüm</th>
+                    <th class="px-3 py-2">Ad Soyad</th>
+                    <th class="px-3 py-2">Sicil No</th>
+                  </tr>
+                </thead>
+                <tbody id="importPreviewBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tekil Personel Ekle -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+          <h3 class="font-bold text-slate-900 mb-3">Tekil Personel Ekle</h3>
+          <form onsubmit="addSingleEmployee(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input id="singleDept" type="text" required placeholder="Bölüm (Örn: Ambar)" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="singleName" type="text" required placeholder="Ad Soyad" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <input id="singleSicil" type="text" required placeholder="Sicil No" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 px-4 rounded-lg text-sm">Ekle</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 4: AYARLAR & PAYLAŞIM -->
+      <div id="tab-settings" class="admin-tab-content hidden space-y-5">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <h3 class="font-bold text-slate-900">Çalışan Paylaşım Linki</h3>
+          <p class="text-sm text-slate-600">Çalışanlara bu bağlantıyı (WhatsApp / Teams üzerinden) gönderin:</p>
+          <div class="flex gap-2">
+            <input id="shareLinkInput" type="text" readonly class="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-sm text-slate-700" />
+            <button onclick="copyShareLink()" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2.5 rounded-lg text-sm">Kopyala</button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+          <h3 class="font-bold text-slate-900 mb-4">Genel Ayarlar</h3>
+          <form onsubmit="saveSettings(event)" class="space-y-4 max-w-md">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Form Başlığı</label>
+              <input id="setAppTitle" type="text" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Yeni Yönetici Şifresi (Değiştirmek istemiyorsanız boş bırakın)</label>
+              <input id="setNewPin" type="password" placeholder="Yeni şifre" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+            </div>
+            <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-2.5 rounded-lg text-sm">Ayarları Kaydet</button>
+          </form>
+        </div>
+
+        <div class="bg-red-50 rounded-xl border border-red-200 p-5 space-y-3">
+          <h3 class="font-bold text-red-900">Yeni Dönem Başlat</h3>
+          <p class="text-sm text-red-700">
+            Yeni sezonda tüm personelden yeniden beden toplamak için tüm beden kayıtlarını sıfırlayabilirsiniz.
+            <strong>Personel listesi (Bölüm, Ad Soyad, Sicil) silinmez</strong>, sadece beden seçimleri ve kilitler temizlenir.
+          </p>
+          <button onclick="resetAllSubmissions()" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">
+            Tüm Beden Kayıtlarını Sıfırla
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Personel Düzenleme Modalı -->
+  <div id="editModal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-slate-900">Personel Kaydını Düzenle</h3>
+        <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+      </div>
+      <form onsubmit="saveEditedEmployee(event)" class="space-y-3">
+        <input type="hidden" id="editEmpId" />
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Bölüm</label>
+          <input id="editEmpDept" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Ad Soyad</label>
+          <input id="editEmpName" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Sicil No</label>
+          <input id="editEmpSicil" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div id="editEmpSizesContainer" class="space-y-2.5 pt-2 border-t border-slate-200"></div>
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700 pt-2 cursor-pointer">
+          <input id="editEmpSubmitted" type="checkbox" class="w-4 h-4 rounded text-blue-600" />
+          <span>Kayıt Tamamlandı (Kilitli)</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-sm">İptal</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script>
+  // =========================================================================
+  // BURAYA KENDİ SUPABASE BİLGİLERİNİZİ YAPIŞTIRIN (Project Settings -> API)
+  // =========================================================================
+  const SUPABASE_URL = 'BURAYA_SUPABASE_URL_YAPISTIRIN';
+  const SUPABASE_ANON_KEY = 'BURAYA_SUPABASE_ANON_KEY_YAPISTIRIN';
+
+  let sb = null;
+  const state = {
+    appTitle: 'İş Kıyafeti Beden Formu',
+    adminPin: sessionStorage.getItem('beden_admin_pin') || '',
+    // Çalışan Sihirbaz Durumu
+    empCreds: { sicil: '', name: '' },
+    empData: null,
+    activeItems: [],
+    allItems: [],
+    wizardStep: 0, // 0..activeItems.length-1 = sorular, activeItems.length = özet
+    selections: {},
+    // Admin Veri Durumu
+    adminItems: [],
+    adminEmployees: [],
+    parsedImport: []
+  };
+
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[m]);
+  }
+
+  function showToast(msg, type = 'success') {
+    const el = document.getElementById('toast');
+    const colors = type === 'error'
+      ? 'bg-red-600 text-white'
+      : type === 'info' ? 'bg-slate-800 text-white' : 'bg-emerald-600 text-white';
+    el.className = `fixed bottom-5 right-5 left-5 sm:left-auto sm:w-96 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-medium fade-in ${colors}`;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+  }
+
+  function showView(viewId) {
+    ['viewEmployeeLogin', 'viewWizard', 'viewLocked', 'viewAdminLogin', 'viewAdminPanel'].forEach(id => {
+      document.getElementById(id).classList.toggle('hidden', id !== viewId);
+    });
+    const isAdmin = viewId === 'viewAdminPanel';
+    document.getElementById('btnAdminToggle').classList.toggle('hidden', isAdmin);
+    document.getElementById('btnAdminLogout').classList.toggle('hidden', !isAdmin);
+  }
+
+  async function init() {
+    if (!SUPABASE_URL.startsWith('http') || SUPABASE_ANON_KEY.includes('BURAYA')) {
+      document.getElementById('configWarning').classList.remove('hidden');
+      return;
+    }
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    try {
+      const { data } = await sb.rpc('get_public_config');
+      if (data && data.app_title) {
+        state.appTitle = data.app_title;
+        document.getElementById('headerTitle').textContent = data.app_title;
+        document.title = data.app_title;
+      }
+    } catch (_) {}
+
+    if (window.location.hash === '#admin') {
+      openAdminGate();
+    } else {
+      showView('viewEmployeeLogin');
+    }
+  }
+
+  function goHome() {
+    window.location.hash = '';
+    resetToLogin();
+  }
+
+  function resetToLogin() {
+    document.getElementById('employeeLoginForm').reset();
+    document.getElementById('empLoginError').classList.add('hidden');
+    showView('viewEmployeeLogin');
+  }
+
+  // =========================================================================
+  // ÇALIŞAN AKIŞI
+  // =========================================================================
+  async function handleEmployeeLogin(e) {
+    e.preventDefault();
+    if (!sb) return showToast('Supabase bağlantısı ayarlanmamış.', 'error');
+
+    const name = document.getElementById('inpEmpName').value.trim();
+    const sicil = document.getElementById('inpEmpSicil').value.trim();
+    const errBox = document.getElementById('empLoginError');
+    const btn = document.getElementById('btnEmpLogin');
+
+    errBox.classList.add('hidden');
+    btn.disabled = true;
+    btn.textContent = 'Kontrol ediliyor...';
+
+    try {
+      const { data, error } = await sb.rpc('verify_employee', { p_sicil: sicil, p_name: name });
+      if (error) throw error;
+
+      state.empCreds = { sicil, name };
+      state.empData = data.employee;
+      state.activeItems = data.active_items || [];
+      state.allItems = data.all_items || [];
+      state.selections = {};
+      state.wizardStep = 0;
+
+      if (state.empData.is_submitted) {
+        renderLockedScreen(state.empData);
+      } else if (state.activeItems.length === 0) {
+        errBox.textContent = 'Şu anda aktif bir kıyafet beden listesi bulunmamaktadır.';
+        errBox.classList.remove('hidden');
+      } else {
+        renderWizardStep();
+        showView('viewWizard');
+      }
+    } catch (err) {
+      errBox.textContent = err.message || 'Bilgiler doğrulanamadı.';
+      errBox.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Devam Et';
+    }
+  }
+
+  function renderWizardStep() {
+    const total = state.activeItems.length;
+    const isReview = state.wizardStep >= total;
+
+    document.getElementById('wizEmpName').textContent = state.empData.full_name;
+    document.getElementById('wizEmpMeta').textContent = `${state.empData.department} • Sicil: ${state.empData.sicil_no}`;
+    document.getElementById('wizStepCounter').textContent = isReview ? 'Son Onay' : `Adım ${state.wizardStep + 1} / ${total}`;
+    const pct = Math.round(((state.wizardStep + (isReview ? 0 : 1)) / (total + 1)) * 100);
+    document.getElementById('wizProgressBar').style.width = `${isReview ? 100 : pct}%`;
+
+    const body = document.getElementById('wizBody');
+    const btnBack = document.getElementById('btnWizBack');
+    const btnNext = document.getElementById('btnWizNext');
+
+    btnBack.textContent = state.wizardStep === 0 ? 'Çıkış' : 'Geri';
+
+    if (!isReview) {
+      const item = state.activeItems[state.wizardStep];
+      const currentVal = state.selections[item.id] || '';
+      const sizes = Array.isArray(item.sizes) ? item.sizes : [];
+
+      body.innerHTML = `
+        <div class="fade-in">
+          <h2 class="text-xl font-bold text-slate-900">${escapeHtml(item.name)}</h2>
+          ${item.description ? `<p class="text-sm text-slate-500 mt-1">${escapeHtml(item.description)}</p>` : '<p class="text-sm text-slate-500 mt-1">Lütfen size uygun bedeni seçin.</p>'}
+          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5 mt-5">
+            ${sizes.map(sz => {
+              const selected = currentVal === String(sz);
+              return `
+                <button type="button" onclick="selectSize('${item.id}', '${escapeHtml(String(sz)).replace(/'/g, "\\'")}')"
+                  class="py-3.5 px-2 rounded-xl border-2 font-semibold text-base transition active:scale-95 ${
+                    selected
+                      ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                      : 'border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50'
+                  }">
+                  ${escapeHtml(String(sz))}
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      btnNext.textContent = state.wizardStep === total - 1 ? 'Özeti Gör' : 'İleri';
+      btnNext.className = 'flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl shadow-sm transition';
+      btnNext.disabled = !currentVal;
+    } else {
+      body.innerHTML = `
+        <div class="fade-in">
+          <h2 class="text-xl font-bold text-slate-900">Seçimlerinizi Kontrol Edin</h2>
+          <p class="text-sm text-slate-500 mt-1">Onayladıktan sonra kayıt kilitlenecek ve tekrar değişiklik yapılamayacaktır.</p>
+          <div class="mt-5 bg-slate-50 border border-slate-200 rounded-xl divide-y divide-slate-200">
+            ${state.activeItems.map((item, idx) => `
+              <div class="flex items-center justify-between px-4 py-3">
+                <div>
+                  <div class="text-xs text-slate-500">${escapeHtml(item.name)}</div>
+                  <div class="font-bold text-slate-900 text-base">${escapeHtml(state.selections[item.id] || '-')}</div>
+                </div>
+                <button type="button" onclick="jumpToStep(${idx})" class="text-xs text-blue-600 font-semibold hover:underline">Değiştir</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      btnNext.textContent = 'Onayla ve Kaydet';
+      btnNext.className = 'flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-xl shadow-sm transition';
+      btnNext.disabled = false;
+    }
+  }
+
+  function selectSize(itemId, sizeVal) {
+    state.selections[itemId] = sizeVal;
+    renderWizardStep();
+  }
+
+  function jumpToStep(idx) {
+    state.wizardStep = idx;
+    renderWizardStep();
+  }
+
+  function wizardPrev() {
+    if (state.wizardStep === 0) {
+      resetToLogin();
+    } else {
+      state.wizardStep--;
+      renderWizardStep();
+    }
+  }
+
+  async function wizardNext() {
+    const total = state.activeItems.length;
+    if (state.wizardStep < total) {
+      state.wizardStep++;
+      renderWizardStep();
+      return;
+    }
+
+    const btn = document.getElementById('btnWizNext');
+    btn.disabled = true;
+    btn.textContent = 'Kaydediliyor...';
+
+    try {
+      const { data, error } = await sb.rpc('submit_employee_sizes', {
+        p_sicil: state.empCreds.sicil,
+        p_name: state.empCreds.name,
+        p_sizes: state.selections
+      });
+      if (error) throw error;
+
+      state.empData.is_submitted = true;
+      state.empData.sizes = { ...state.selections };
+      state.empData.submitted_at = data.submitted_at;
+      showToast('Beden bilgileriniz başarıyla kaydedildi.');
+      renderLockedScreen(state.empData);
+    } catch (err) {
+      showToast(err.message || 'Kayıt sırasında hata oluştu.', 'error');
+      btn.disabled = false;
+      btn.textContent = 'Onayla ve Kaydet';
+    }
+  }
+
+  function renderLockedScreen(emp) {
+    const dt = emp.submitted_at ? new Date(emp.submitted_at).toLocaleString('tr-TR') : '';
+    document.getElementById('lockedMeta').textContent = `${emp.full_name} (${emp.department} • Sicil: ${emp.sicil_no})${dt ? ' • ' + dt : ''}`;
+
+    const sizesObj = emp.sizes || {};
+    const rows = state.allItems
+      .filter(it => sizesObj[it.id])
+      .map(it => `
+        <div class="flex items-center justify-between px-4 py-3">
+          <span class="text-sm text-slate-600">${escapeHtml(it.name)}</span>
+          <span class="font-bold text-slate-900">${escapeHtml(sizesObj[it.id])}</span>
+        </div>
+      `);
+
+    document.getElementById('lockedSummary').innerHTML = rows.length
+      ? rows.join('')
+      : '<div class="p-4 text-sm text-slate-500">Kayıtlı beden bilgisi bulunamadı.</div>';
+
+    showView('viewLocked');
+  }
+
+  // =========================================================================
+  // YÖNETİCİ PANELİ GİRİŞ & VERİ YÜKLEME
+  // =========================================================================
+  function openAdminGate() {
+    window.location.hash = 'admin';
+    if (state.adminPin) {
+      loadAdminData();
+    } else {
+      document.getElementById('inpAdminPin').value = '';
+      document.getElementById('adminLoginError').classList.add('hidden');
+      showView('viewAdminLogin');
+      setTimeout(() => document.getElementById('inpAdminPin').focus(), 50);
+    }
+  }
+
+  async function handleAdminLogin(e) {
+    e.preventDefault();
+    if (!sb) return showToast('Supabase bağlantısı ayarlanmamış.', 'error');
+    const pin = document.getElementById('inpAdminPin').value.trim();
+    const errEl = document.getElementById('adminLoginError');
+    const btn = document.getElementById('btnAdminLoginSubmit');
+
+    errEl.classList.add('hidden');
+    btn.disabled = true;
+    btn.textContent = 'Kontrol ediliyor...';
+
+    try {
+      const { data, error } = await sb.rpc('admin_get_dashboard', { p_pin: pin });
+      if (error) throw error;
+
+      state.adminPin = pin;
+      sessionStorage.setItem('beden_admin_pin', pin);
+      applyAdminDashboard(data);
+      showView('viewAdminPanel');
+      switchAdminTab('dashboard');
+    } catch (err) {
+      errEl.textContent = err.message || 'Hatalı şifre.';
+      errEl.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Giriş Yap';
+    }
+  }
+
+  function adminLogout() {
+    state.adminPin = '';
+    sessionStorage.removeItem('beden_admin_pin');
+    goHome();
+  }
+
+  async function loadAdminData() {
+    try {
+      const { data, error } = await sb.rpc('admin_get_dashboard', { p_pin: state.adminPin });
+      if (error) throw error;
+      applyAdminDashboard(data);
+      showView('viewAdminPanel');
+      if (!document.querySelector('.admin-tab.bg-slate-900')) {
+        switchAdminTab('dashboard');
+      }
+    } catch (err) {
+      state.adminPin = '';
+      sessionStorage.removeItem('beden_admin_pin');
+      showView('viewAdminLogin');
+      showToast(err.message || 'Oturum süresi doldu.', 'error');
+    }
+  }
+
+  function applyAdminDashboard(data) {
+    state.appTitle = data.app_title || 'İş Kıyafeti Beden Formu';
+    state.adminItems = data.clothing_items || [];
+    state.adminEmployees = data.employees || [];
+
+    document.getElementById('headerTitle').textContent = state.appTitle;
+    document.getElementById('setAppTitle').value = state.appTitle;
+    document.getElementById('shareLinkInput').value = window.location.origin + window.location.pathname;
+
+    renderDashboardStats();
+    renderDepartmentFilter();
+    renderSizeSummary();
+    renderEmployeeTable();
+    renderClothingList();
+  }
+
+  function switchAdminTab(tabName) {
+    document.querySelectorAll('.admin-tab-content').forEach(el => el.classList.add('hidden'));
+    document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+    document.querySelectorAll('.admin-tab').forEach(btn => {
+      const active = btn.dataset.tab === tabName;
+      btn.className = `admin-tab flex-1 min-w-[120px] py-2 px-3 rounded-lg text-sm font-medium transition ${
+        active ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+      }`;
+    });
+  }
+
+  // =========================================================================
+  // DASHBOARD, ÖZET & TABLO
+  // =========================================================================
+  function renderDashboardStats() {
+    const total = state.adminEmployees.length;
+    const done = state.adminEmployees.filter(e => e.is_submitted).length;
+    const pending = total - done;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+
+    document.getElementById('statTotal').textContent = total;
+    document.getElementById('statDone').textContent = `${done} (%${pct})`;
+    document.getElementById('statPending').textContent = pending;
+  }
+
+  function renderDepartmentFilter() {
+    const sel = document.getElementById('filterDept');
+    const prev = sel.value;
+    const depts = [...new Set(state.adminEmployees.map(e => e.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+    sel.innerHTML = '<option value="">Tüm Bölümler</option>' + depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+    if (depts.includes(prev)) sel.value = prev;
+  }
+
+  function renderSizeSummary() {
+    const box = document.getElementById('sizeSummaryGrid');
+    const submitted = state.adminEmployees.filter(e => e.is_submitted);
+
+    if (state.adminItems.length === 0) {
+      box.innerHTML = '<p class="text-sm text-slate-500">Henüz kıyafet kategorisi tanımlanmamış.</p>';
+      return;
+    }
+
+    box.innerHTML = state.adminItems.map(item => {
+      const counts = {};
+      submitted.forEach(emp => {
+        const val = emp.sizes && emp.sizes[item.id];
+        if (val) counts[val] = (counts[val] || 0) + 1;
+      });
+
+      const orderedKeys = [
+        ...(Array.isArray(item.sizes) ? item.sizes.map(String) : []),
+        ...Object.keys(counts)
+      ].filter((v, i, a) => a.indexOf(v) === i && counts[v]);
+
+      const totalItem = orderedKeys.reduce((acc, k) => acc + counts[k], 0);
+
+      return `
+        <div class="border border-slate-200 rounded-xl p-4 bg-slate-50">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="font-bold text-slate-800">${escapeHtml(item.name)}</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${item.is_active ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-600'}">
+              Toplam: ${totalItem}
+            </span>
+          </div>
+          ${orderedKeys.length ? `
+            <div class="flex flex-wrap gap-2">
+              ${orderedKeys.map(sz => `
+                <div class="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs flex items-center gap-1.5">
+                  <span class="font-semibold text-slate-700">${escapeHtml(sz)}</span>
+                  <span class="bg-slate-900 text-white font-bold px-1.5 py-0.5 rounded text-[11px]">${counts[sz]}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<div class="text-xs text-slate-400">Henüz giriş yok.</div>'}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderEmployeeTable() {
+    const q = document.getElementById('filterSearch').value.trim().toLocaleLowerCase('tr');
+    const dept = document.getElementById('filterDept').value;
+    const status = document.getElementById('filterStatus').value;
+
+    const head = document.getElementById('empTableHead');
+    head.innerHTML = `
+      <th class="px-3 py-2.5">Bölüm</th>
+      <th class="px-3 py-2.5">Sicil</th>
+      <th class="px-3 py-2.5">Ad Soyad</th>
+      <th class="px-3 py-2.5">Durum</th>
+      ${state.adminItems.map(it => `<th class="px-3 py-2.5">${escapeHtml(it.name)}</th>`).join('')}
+      <th class="px-3 py-2.5 text-right">İşlem</th>
+    `;
+
+    const filtered = state.adminEmployees.filter(emp => {
+      if (dept && emp.department !== dept) return false;
+      if (status === 'done' && !emp.is_submitted) return false;
+      if (status === 'pending' && emp.is_submitted) return false;
+      if (q) {
+        const hay = `${emp.full_name} ${emp.sicil_no} ${emp.department}`.toLocaleLowerCase('tr');
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const body = document.getElementById('empTableBody');
+    if (filtered.length === 0) {
+      body.innerHTML = `<tr><td colspan="${5 + state.adminItems.length}" class="px-4 py-8 text-center text-slate-400">Kayıt bulunamadı.</td></tr>`;
+      return;
+    }
+
+    body.innerHTML = filtered.map(emp => `
+      <tr class="hover:bg-slate-50">
+        <td class="px-3 py-2.5 text-slate-600 whitespace-nowrap">${escapeHtml(emp.department)}</td>
+        <td class="px-3 py-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">${escapeHtml(emp.sicil_no)}</td>
+        <td class="px-3 py-2.5 font-medium text-slate-900 whitespace-nowrap">${escapeHtml(emp.full_name)}</td>
+        <td class="px-3 py-2.5 whitespace-nowrap">
+          ${emp.is_submitted
+            ? '<span class="inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700">Tamamlandı</span>'
+            : '<span class="inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">Bekliyor</span>'}
+        </td>
+        ${state.adminItems.map(it => `
+          <td class="px-3 py-2.5 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml((emp.sizes && emp.sizes[it.id]) || '-')}</td>
+        `).join('')}
+        <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
+          <button onclick="openEditModal('${emp.id}')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-md">Düzenle</button>
+          ${emp.is_submitted ? `<button onclick="unlockEmployee('${emp.id}')" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded-md">Kilidi Aç</button>` : ''}
+          <button onclick="deleteEmployee('${emp.id}', '${escapeHtml(emp.full_name).replace(/'/g, "\\'")}')" class="text-xs bg-red-50 hover:bg-red-100 text-red-600 px-2 py-1 rounded-md">Sil</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  // =========================================================================
+  // KIYAFET YÖNETİMİ
+  // =========================================================================
+  function applyPreset(str) {
+    document.getElementById('clothSizes').value = str;
+  }
+
+  function resetClothingForm() {
+    document.getElementById('clothingForm').reset();
+    document.getElementById('clothId').value = '';
+    document.getElementById('clothActive').checked = true;
+    document.getElementById('clothingFormTitle').textContent = 'Yeni Kıyafet / Kategori Ekle';
+  }
+
+  function editClothing(id) {
+    const item = state.adminItems.find(x => x.id === id);
+    if (!item) return;
+    document.getElementById('clothId').value = item.id;
+    document.getElementById('clothName').value = item.name;
+    document.getElementById('clothDesc').value = item.description || '';
+    document.getElementById('clothSizes').value = (item.sizes || []).join(', ');
+    document.getElementById('clothActive').checked = !!item.is_active;
+    document.getElementById('clothingFormTitle').textContent = `Düzenleniyor: ${item.name}`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function saveClothingItem(e) {
+    e.preventDefault();
+    const id = document.getElementById('clothId').value || null;
+    const name = document.getElementById('clothName').value.trim();
+    const desc = document.getElementById('clothDesc').value.trim();
+    const sizes = document.getElementById('clothSizes').value
+      .split(/[,;\n]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const isActive = document.getElementById('clothActive').checked;
+
+    if (sizes.length === 0) return showToast('En az bir beden seçeneği girin.', 'error');
+
+    try {
+      const { error } = await sb.rpc('admin_save_clothing', {
+        p_pin: state.adminPin,
+        p_id: id,
+        p_name: name,
+        p_description: desc,
+        p_sizes: sizes,
+        p_is_active: isActive
+      });
+      if (error) throw error;
+      resetClothingForm();
+      await loadAdminData();
+      showToast('Kıyafet kategorisi kaydedildi.');
+    } catch (err) {
+      showToast(err.message || 'Kaydedilemedi.', 'error');
+    }
+  }
+
+  async function toggleClothingActive(id) {
+    const item = state.adminItems.find(x => x.id === id);
+    if (!item) return;
+    try {
+      const { error } = await sb.rpc('admin_save_clothing', {
+        p_pin: state.adminPin,
+        p_id: item.id,
+        p_name: item.name,
+        p_description: item.description || '',
+        p_sizes: item.sizes || [],
+        p_is_active: !item.is_active,
+        p_sort_order: item.sort_order
+      });
+      if (error) throw error;
+      await loadAdminData();
+      showToast(`${item.name} ${!item.is_active ? 'aktif' : 'pasif'} yapıldı.`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function moveClothing(index, dir) {
+    const newIndex = index + dir;
+    if (newIndex < 0 || newIndex >= state.adminItems.length) return;
+    const ids = state.adminItems.map(x => x.id);
+    [ids[index], ids[newIndex]] = [ids[newIndex], ids[index]];
+    try {
+      const { error } = await sb.rpc('admin_reorder_clothing', { p_pin: state.adminPin, p_ids: ids });
+      if (error) throw error;
+      await loadAdminData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function deleteClothing(id, name) {
+    if (!confirm(`"${name}" kategorisini silmek istediğinize emin misiniz?`)) return;
+    try {
+      const { error } = await sb.rpc('admin_delete_clothing', { p_pin: state.adminPin, p_id: id });
+      if (error) throw error;
+      await loadAdminData();
+      showToast('Kategori silindi.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  function renderClothingList() {
+    const list = document.getElementById('clothingList');
+    if (state.adminItems.length === 0) {
+      list.innerHTML = '<p class="text-sm text-slate-400">Henüz tanımlı kıyafet yok.</p>';
+      return;
+    }
+
+    list.innerHTML = state.adminItems.map((item, idx) => `
+      <div class="border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${item.is_active ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50 opacity-75'}">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold bg-slate-200 text-slate-700 w-6 h-6 rounded-full flex items-center justify-center">${idx + 1}</span>
+            <span class="font-bold text-slate-900">${escapeHtml(item.name)}</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${item.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+              ${item.is_active ? 'Aktif' : 'Pasif'}
+            </span>
+          </div>
+          ${item.description ? `<div class="text-xs text-slate-500">${escapeHtml(item.description)}</div>` : ''}
+          <div class="flex flex-wrap gap-1 pt-1">
+            ${(item.sizes || []).map(s => `<span class="text-xs bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">${escapeHtml(s)}</span>`).join('')}
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button onclick="moveClothing(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-2 py-1 text-xs rounded border border-slate-300 disabled:opacity-30">▲</button>
+          <button onclick="moveClothing(${idx}, 1)" ${idx === state.adminItems.length - 1 ? 'disabled' : ''} class="px-2 py-1 text-xs rounded border border-slate-300 disabled:opacity-30">▼</button>
+          <button onclick="toggleClothingActive('${item.id}')" class="px-2.5 py-1 text-xs rounded-lg font-medium ${item.is_active ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+            ${item.is_active ? 'Pasif Yap' : 'Aktif Yap'}
+          </button>
+          <button onclick="editClothing('${item.id}')" class="px-2.5 py-1 text-xs rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Düzenle</button>
+          <button onclick="deleteClothing('${item.id}', '${escapeHtml(item.name).replace(/'/g, "\\'")}')" class="px-2.5 py-1 text-xs rounded-lg bg-red-50 hover:bg-red-100 text-red-600">Sil</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // =========================================================================
+  // TOPLU PERSONEL YÜKLEME (YAPIŞTIR & EXCEL DOSYASI)
+  // =========================================================================
+  function handleExcelFileUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function (evt) {
+      try {
+        const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const lines = rows
+          .filter(r => r.some(c => String(c).trim() !== ''))
+          .map(r => r.slice(0, 3).map(c => String(c).trim()).join('\t'));
+        document.getElementById('importText').value = lines.join('\n');
+        parseImportData();
+        showToast(`${lines.length} satır dosyadan okundu.`, 'info');
+      } catch (err) {
+        showToast('Dosya okunamadı: ' + err.message, 'error');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function parseImportData() {
+    const raw = document.getElementById('importText').value;
+    const order = document.getElementById('importOrder').value;
+    const skipHeader = document.getElementById('importSkipHeader').checked;
+
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const startIdx = skipHeader ? 1 : 0;
+    const mapBySicil = new Map();
+
+    for (let i = startIdx; i < lines.length; i++) {
+      const cols = lines[i].includes('\t')
+        ? lines[i].split('\t').map(c => c.trim())
+        : lines[i].split(/[;,]/).map(c => c.trim());
+
+      if (cols.length < 2) continue;
+
+      let department = 'Genel', full_name = '', sicil_no = '';
+      if (order === 'dept_name_sicil') {
+        [department, full_name, sicil_no] = [cols[0], cols[1], cols[2]];
+      } else if (order === 'sicil_name_dept') {
+        [sicil_no, full_name, department] = [cols[0], cols[1], cols[2]];
+      } else if (order === 'name_sicil_dept') {
+        [full_name, sicil_no, department] = [cols[0], cols[1], cols[2]];
+      } else if (order === 'dept_sicil_name') {
+        [department, sicil_no, full_name] = [cols[0], cols[1], cols[2]];
+      }
+
+      if (sicil_no && full_name) {
+        mapBySicil.set(sicil_no.toLowerCase(), {
+          department: department || 'Genel',
+          full_name,
+          sicil_no
+        });
+      }
+    }
+
+    state.parsedImport = Array.from(mapBySicil.values());
+    const previewBox = document.getElementById('importPreviewBox');
+
+    if (state.parsedImport.length === 0) {
+      previewBox.classList.add('hidden');
+      return;
+    }
+
+    previewBox.classList.remove('hidden');
+    document.getElementById('importCountBadge').textContent = `${state.parsedImport.length} benzersiz personel hazır`;
+    document.getElementById('importPreviewBody').innerHTML = state.parsedImport.slice(0, 100).map(p => `
+      <tr>
+        <td class="px-3 py-1.5">${escapeHtml(p.department)}</td>
+        <td class="px-3 py-1.5 font-medium">${escapeHtml(p.full_name)}</td>
+        <td class="px-3 py-1.5 font-mono">${escapeHtml(p.sicil_no)}</td>
+      </tr>
+    `).join('') + (state.parsedImport.length > 100
+      ? `<tr><td colspan="3" class="px-3 py-2 text-center text-slate-400">... ve ${state.parsedImport.length - 100} kişi daha</td></tr>`
+      : '');
+  }
+
+  async function uploadParsedEmployees() {
+    if (state.parsedImport.length === 0) return;
+    const btn = document.getElementById('btnBulkSave');
+    btn.disabled = true;
+    btn.textContent = 'Yükleniyor...';
+
+    try {
+      const { data, error } = await sb.rpc('admin_bulk_upsert_employees', {
+        p_pin: state.adminPin,
+        p_employees: state.parsedImport
+      });
+      if (error) throw error;
+
+      document.getElementById('importText').value = '';
+      document.getElementById('importFile').value = '';
+      document.getElementById('importPreviewBox').classList.add('hidden');
+      state.parsedImport = [];
+      await loadAdminData();
+      showToast(`${data.count} personel başarıyla yüklendi / güncellendi.`);
+    } catch (err) {
+      showToast(err.message || 'Yükleme hatası.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Listeyi Veritabanına Kaydet';
+    }
+  }
+
+  async function addSingleEmployee(e) {
+    e.preventDefault();
+    try {
+      const { error } = await sb.rpc('admin_update_employee', {
+        p_pin: state.adminPin,
+        p_id: null,
+        p_sicil: document.getElementById('singleSicil').value.trim(),
+        p_name: document.getElementById('singleName').value.trim(),
+        p_department: document.getElementById('singleDept').value.trim(),
+        p_sizes: {},
+        p_is_submitted: false
+      });
+      if (error) throw error;
+      e.target.reset();
+      await loadAdminData();
+      showToast('Personel eklendi.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  // =========================================================================
+  // PERSONEL DÜZENLEME, KİLİT AÇMA, SİLME
+  // =========================================================================
+  function openEditModal(id) {
+    const emp = state.adminEmployees.find(x => x.id === id);
+    if (!emp) return;
+
+    document.getElementById('editEmpId').value = emp.id;
+    document.getElementById('editEmpDept').value = emp.department;
+    document.getElementById('editEmpName').value = emp.full_name;
+    document.getElementById('editEmpSicil').value = emp.sicil_no;
+    document.getElementById('editEmpSubmitted').checked = !!emp.is_submitted;
+
+    const container = document.getElementById('editEmpSizesContainer');
+    container.innerHTML = state.adminItems.map(item => {
+      const cur = (emp.sizes && emp.sizes[item.id]) || '';
+      const opts = Array.isArray(item.sizes) ? item.sizes : [];
+      return `
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">${escapeHtml(item.name)}</label>
+          <select data-item-id="${item.id}" class="edit-size-select w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+            <option value="">-- Seçilmedi --</option>
+            ${opts.map(o => `<option value="${escapeHtml(o)}" ${cur === String(o) ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
+          </select>
+        </div>
+      `;
+    }).join('');
+
+    const modal = document.getElementById('editModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeEditModal() {
+    const modal = document.getElementById('editModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  async function saveEditedEmployee(e) {
+    e.preventDefault();
+    const sizes = {};
+    document.querySelectorAll('.edit-size-select').forEach(sel => {
+      if (sel.value) sizes[sel.dataset.itemId] = sel.value;
+    });
+
+    try {
+      const { error } = await sb.rpc('admin_update_employee', {
+        p_pin: state.adminPin,
+        p_id: document.getElementById('editEmpId').value,
+        p_sicil: document.getElementById('editEmpSicil').value.trim(),
+        p_name: document.getElementById('editEmpName').value.trim(),
+        p_department: document.getElementById('editEmpDept').value.trim(),
+        p_sizes: sizes,
+        p_is_submitted: document.getElementById('editEmpSubmitted').checked
+      });
+      if (error) throw error;
+      closeEditModal();
+      await loadAdminData();
+      showToast('Personel kaydı güncellendi.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function unlockEmployee(id) {
+    const emp = state.adminEmployees.find(x => x.id === id);
+    if (!emp || !confirm(`${emp.full_name} için kilit açılsın mı? Personel tekrar beden girişi yapabilecek.`)) return;
+    try {
+      const { error } = await sb.rpc('admin_update_employee', {
+        p_pin: state.adminPin,
+        p_id: emp.id,
+        p_sicil: emp.sicil_no,
+        p_name: emp.full_name,
+        p_department: emp.department,
+        p_sizes: {},
+        p_is_submitted: false
+      });
+      if (error) throw error;
+      await loadAdminData();
+      showToast('Personel kilidi açıldı.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function deleteEmployee(id, name) {
+    if (!confirm(`"${name}" listeden tamamen silinsin mi?`)) return;
+    try {
+      const { error } = await sb.rpc('admin_delete_employee', { p_pin: state.adminPin, p_id: id });
+      if (error) throw error;
+      await loadAdminData();
+      showToast('Personel silindi.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  // =========================================================================
+  // EXCEL ÇIKTISI & AYARLAR
+  // =========================================================================
+  function exportExcel() {
+    if (state.adminEmployees.length === 0) return showToast('Dışa aktarılacak kayıt yok.', 'error');
+
+    // Sayfa 1: Personel Bazlı Liste
+    const detailRows = state.adminEmployees.map(emp => {
+      const row = {
+        'Bölüm': emp.department,
+        'Sicil No': emp.sicil_no,
+        'Ad Soyad': emp.full_name,
+        'Durum': emp.is_submitted ? 'Tamamlandı' : 'Bekliyor'
+      };
+      state.adminItems.forEach(it => {
+        row[it.name] = (emp.sizes && emp.sizes[it.id]) || '';
+      });
+      row['Kayıt Tarihi'] = emp.submitted_at ? new Date(emp.submitted_at).toLocaleString('tr-TR') : '';
+      return row;
+    });
+
+    // Sayfa 2: Sipariş Özeti
+    const summaryRows = [];
+    const submitted = state.adminEmployees.filter(e => e.is_submitted);
+    state.adminItems.forEach(it => {
+      const counts = {};
+      submitted.forEach(emp => {
+        const val = emp.sizes && emp.sizes[it.id];
+        if (val) counts[val] = (counts[val] || 0) + 1;
+      });
+      const ordered = [
+        ...(Array.isArray(it.sizes) ? it.sizes.map(String) : []),
+        ...Object.keys(counts)
+      ].filter((v, i, a) => a.indexOf(v) === i && counts[v]);
+
+      ordered.forEach(sz => {
+        summaryRows.push({
+          'Kıyafet': it.name,
+          'Beden': sz,
+          'Adet': counts[sz]
+        });
+      });
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.json_to_sheet(detailRows);
+    const ws2 = XLSX.utils.json_to_sheet(summaryRows.length ? summaryRows : [{ Bilgi: 'Henüz tamamlanan kayıt yok' }]);
+    XLSX.utils.book_append_sheet(wb, ws1, 'Personel_Listesi');
+    XLSX.utils.book_append_sheet(wb, ws2, 'Siparis_Ozeti');
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `Is_Kiyafeti_Beden_Listesi_${dateStr}.xlsx`);
+  }
+
+  function copyShareLink() {
+    const inp = document.getElementById('shareLinkInput');
+    navigator.clipboard.writeText(inp.value).then(() => showToast('Paylaşım linki kopyalandı.'));
+  }
+
+  async function saveSettings(e) {
+    e.preventDefault();
+    const title = document.getElementById('setAppTitle').value.trim();
+    const newPin = document.getElementById('setNewPin').value.trim();
+
+    try {
+      const { error } = await sb.rpc('admin_update_settings', {
+        p_pin: state.adminPin,
+        p_new_pin: newPin,
+        p_app_title: title
+      });
+      if (error) throw error;
+      if (newPin) {
+        state.adminPin = newPin;
+        sessionStorage.setItem('beden_admin_pin', newPin);
+        document.getElementById('setNewPin').value = '';
+      }
+      await loadAdminData();
+      showToast('Ayarlar kaydedildi.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function resetAllSubmissions() {
+    if (!confirm('TÜM personellerin girmiş olduğu beden kayıtları silinecek ve herkes tekrar giriş yapabilecek. Emin misiniz?')) return;
+    if (!confirm('Son onay: Personel listesi korunacak, sadece beden kayıtları sıfırlanacak. Devam edilsin mi?')) return;
+
+    try {
+      const { error } = await sb.rpc('admin_reset_all_submissions', { p_pin: state.adminPin });
+      if (error) throw error;
+      await loadAdminData();
+      showToast('Tüm beden kayıtları sıfırlandı.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  init();
+</script>
+</body>
+</html>
